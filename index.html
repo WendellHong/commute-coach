@@ -712,8 +712,10 @@ details.older>summary{cursor:pointer;margin:6px 0}
 </main>
 
 <script>
-var APP_VERSION = '2.7.0';
+var APP_VERSION = '2.7.2';
 var LOCAL_CHANGES = [
+  { v: '2.7.2', date: '2026-12-01', notes: ['Fixed: after one failed start, every later tap on Start failed with the same error until the app was reopened. A failed drive now cleans up and shows a message, and the next Start works'] },
+  { v: '2.7.1', date: '2026-11-30', notes: ['Fixed: starting a drive right after Sync all could stop with the error "itemsBy[s].filter". Loading new files now waits until the drive ends before refreshing the sessions'] },
   { v: '2.7.0', date: '2026-11-25', notes: ['Weekly review from Claude: a new Weekly page in Review, with the written review (summary, score trend, what you built, habits to fix, the one thing, plan, milestones you can tick) and its audio', 'The weekly audio has its own player: play and pause, back and forward 15 seconds, a progress bar, the sentence being spoken, and the full text to read along. It keeps playing with the screen off and remembers where you stopped', 'Today shows the newest weekly review until you have heard it, and Drive > After reminds you', 'Daily reports and the trend table no longer mix in weekly reviews'] },
   { v: '2.6.4', date: '2026-11-24', notes: ['Keeps the screen on during a drive more reliably: the keep-awake request is made right at your tap, renewed if the phone drops it, with a silent video as a backup', 'If the screen still turns off (or you leave the app), the drive now pauses where it is, instead of the audio running on while captions and answer windows stop. When you come back, tap Resume', 'The microphone is reopened only while the app is on screen (the phone mutes it when the screen is off)', 'The play screen says if the screen may turn off, with the fix', 'Today: Drill these 5 now drills today\'s five lines'] },
   { v: '2.6.3', date: '2026-11-23', notes: ['If the microphone is muted when an answer starts or while you speak (it happened with the car microphone, through CarPlay), the app now waits a moment, then reopens the microphone and goes on recording. It shows a short note, and logs it in Setup, Help'] },
@@ -1043,9 +1045,18 @@ function blockUrl(s, b) {
   return loading[k];
 }
 async function ensureSession(s) {
-  if (!itemsBy[s]) itemsBy[s] = await call('session', { n: s });
-  if (!metaBy[s]) metaBy[s] = await call('audioMeta', { n: s });
+  var it = itemsBy[s] || await call('session', { n: s }); itemsBy[s] = it;
+  var mt = metaBy[s] || await call('audioMeta', { n: s }); metaBy[s] = mt;
+  if (!itemsBy[s]) itemsBy[s] = it; if (!metaBy[s]) metaBy[s] = mt;
+  return { items: it, meta: mt };
 }
+var cacheStale = false;
+function resetCaches(full) { // full = also drop audio blobs and review previews
+  if (chain || running) { cacheStale = full ? 'full' : (cacheStale || true); return; }
+  itemsBy = {}; metaBy = {};
+  if (full) { blobUrls = {}; loading = {}; rvPre = {}; }
+}
+function flushCaches() { if (cacheStale && !chain && !running) { var f = cacheStale === 'full'; cacheStale = false; resetCaches(f); } }
 var prefetching = null;
 async function prefetch(s) {
   $('prep').textContent = '';
@@ -1320,22 +1331,33 @@ async function startParts(s, blocks, fromStart) {
   wakeLock();
   if (!player) player = new Audio();
   if (!player.src || player.src.indexOf('data:') === 0) { player.src = SILENT; player.play().catch(function () {}); } // unlock audio inside the tap
-  if (chain) { leaveFlag = true; quietUnpause(); await chain; }
+  if (chain) { leaveFlag = true; quietUnpause(); try { await chain; } catch (e) {} chain = null; }
   chain = runChain(s, blocks, fromStart);
-  await chain; chain = null;
+  try { await chain; } catch (e) { driveFailed(e); } finally { chain = null; flushCaches(); }
+}
+function driveFailed(e) { // a drive stopped on an error: clean up so the next Start works
+  logErr('drive stopped on an error: ' + (e && e.message || e));
+  try { if (player) player.pause(); } catch (x) {}
+  try { if (typeof recorder !== 'undefined' && recorder && recorder.state !== 'inactive') recorder.stop(); } catch (x) {}
+  run = null; running = false; setPaused(false); wakeOff();
+  if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  show('home'); try { renderList(); renderToday(); } catch (x) {}
+  toast('The drive stopped on an error. Tap Start again. If it repeats, copy Setup > Help > errors to Claude.');
 }
 async function runChain(s, blocks, fromStart) {
   stopFlag = false; leaveFlag = false; skipFlag = false; pending = pending || [];
   $('micnote').textContent = 'Loading session ' + s + '...';
-  try { await ensureSession(s); } catch (e) { $('micnote').textContent = 'Could not load the session: ' + e.message; return; }
+  var ses; try { ses = await ensureSession(s); } catch (e) { $('micnote').textContent = 'Could not load the session: ' + e.message; return; }
+  var sItems = ses.items, sMeta = ses.meta; itemsBy[s] = itemsBy[s] || sItems; metaBy[s] = metaBy[s] || sMeta;
   var ok = stream ? true : await openMic();
   $('micnote').textContent = ok ? '' : micAdvice() + ' Playing in listen-only mode.';
   running = true; setPaused(false); wakeLock(); show('play');
   var finished = [], outcome = 'completed';
   for (var i = 0; i < blocks.length; i++) {
-    var b = blocks[i], items = itemsBy[s].filter(function (x) { return x.block === b; });
+    itemsBy[s] = itemsBy[s] || sItems; metaBy[s] = metaBy[s] || sMeta;
+    var b = blocks[i], items = sItems.filter(function (x) { return x.block === b; });
     if (!items.length) continue;
-    var pr = progress(s, b), meta = metaBy[s][b];
+    var pr = progress(s, b), meta = sMeta[b];
     run = { s: s, b: b, id: Date.now().toString(36), start: nowIso(), listened: 0, lastTick: Date.now(), lastSave: Date.now(), answers: 0,
             pos: 0, idx: 0, from: 0, dur: meta ? meta.durationSec : 0, mode: meta ? 'audio' : 'voice' };
     var startPos = (fromStart || i > 0) ? 0 : pr.pos, startIdx = (fromStart || i > 0) ? 0 : pr.idx;
@@ -1894,10 +1916,10 @@ $('rt-next').onclick = function () { rq.stop = true; if (rq.audio) rq.audio.paus
 $('rt-play').onclick = async function () {
   var q = qFor(rq.keys[rq.i]); this.disabled = true; $('rt-m').textContent = 'Loading the question...';
   try {
-    await ensureSession(q.session);
-    var rows = itemsBy[q.session].filter(function (x) { return x.block === q.block; });
+    var qs = await ensureSession(q.session);
+    var rows = qs.items.filter(function (x) { return x.block === q.block; });
     var pr = rows.filter(function (x) { return x.seq < q.seq && x.type === 'say'; }).pop();
-    var meta = metaBy[q.session] && metaBy[q.session][q.block];
+    var meta = qs.meta && qs.meta[q.block];
     var caps = meta ? (meta.captions || []).filter(function (c) { return pr && c.seq === pr.seq; }) : [];
     if (caps.length) {
       var url = await blockUrl(q.session, q.block);
@@ -1921,7 +1943,7 @@ $('rt-rec').onclick = async function () {
   btn.disabled = true; $('rt-play').disabled = true;
   var own = !stream; if (!stream && !(await openMic())) { $('rt-m').textContent = micAdvice(); btn.disabled = false; $('rt-play').disabled = false; return; }
   var maxSec = 90;
-  try { await ensureSession(q.session); var row = itemsBy[q.session].filter(function (x) { return x.block === q.block && x.seq === q.seq; })[0]; if (row && row.sec) maxSec = Math.max(30, Number(row.sec) + 15); } catch (e) {}
+  try { var qs2 = await ensureSession(q.session); var row = qs2.items.filter(function (x) { return x.block === q.block && x.seq === q.seq; })[0]; if (row && row.sec) maxSec = Math.max(30, Number(row.sec) + 15); } catch (e) {}
   beep(700); var R = beginRec(); if (!R) { $('rt-m').textContent = 'Recording is not supported here.'; btn.disabled = false; return; }
   rq.stop = false; $('rt-stop').disabled = false; $('rt-state').textContent = 'Recording'; $('rt-state').className = 'state rec';
   var W = newWindow(maxSec); $('rt-m').textContent = 'Up to ' + maxSec + ' s. ' + (cfg.autoNext !== false ? 'Stop talking for 3 seconds, or tap Stop.' : 'Tap Stop when you finish.');
@@ -2313,7 +2335,7 @@ async function loadDrive(btn) {
       out.innerHTML = sum + '<ul class="sm2">' + results.map(function (x) { return '<li>' + (x.ok ? '' : '<b>Not loaded:</b> ') + esc(x.name) + ': ' + esc(x.message) + '</li>'; }).join('') + '</ul>';
       inboxInfo = { count: results.length - good, files: results.filter(function (x) { return !x.ok; }).map(function (x) { return { name: x.name }; }) };
       ban.classList.remove('busy'); renderInbox();
-      if (good) { itemsBy = {}; metaBy = {}; blobUrls = {}; loading = {}; rvPre = {}; loadSessions(); }
+      if (good) { resetCaches(true); loadSessions(); }
       if (onReview) { if (!$('rv-ses').classList.contains('hide')) await loadSes(); else if (!$('rv-ans').classList.contains('hide')) await loadHist(); toast('Loaded ' + good + ' of ' + results.length + ' repl' + (results.length === 1 ? 'y' : 'ies') + '.'); }
     } else { ban.classList.remove('busy'); inboxInfo = { count: 0, files: [] }; renderInbox(); }
   } catch (e) { ban.classList.remove('busy'); out.textContent = /unknown action/.test(e.message) ? 'The backend is older than this page: paste the new Code.gs and deploy a new version.' : 'Error: ' + e.message; renderInbox(); }
@@ -2379,7 +2401,7 @@ $('cfg-save').onclick = async function () {
 };
 $('sync-drive').onclick = async function () {
   $('sync-m').textContent = 'Loading... (can take up to a minute)';
-  try { var r = await call('syncDrive'); $('sync-m').textContent = r.message; itemsBy = {}; metaBy = {}; sessions = await call('sessions'); renderList(); }
+  try { var r = await call('syncDrive'); $('sync-m').textContent = r.message; resetCaches(false); sessions = await call('sessions'); renderList(); }
   catch (e) { $('sync-m').textContent = 'Error: ' + (e.message === 'unknown action syncDrive' ? 'the backend is older than v1.3. Paste the new Code.gs and deploy a new version.' : e.message); }
 };
 var VOICES = [['en-US-Chirp3-HD-Aoede', 'Aoede (female)'], ['en-US-Chirp3-HD-Kore', 'Kore (female)'], ['en-US-Chirp3-HD-Leda', 'Leda (female)'], ['en-US-Chirp3-HD-Zephyr', 'Zephyr (female)'],
@@ -2744,8 +2766,9 @@ async function startDrill(list) {
   wakeLock();
   if (!player) player = new Audio();
   if (!player.src || player.src.indexOf('data:') === 0) { player.src = SILENT; player.play().catch(function () {}); }
-  if (chain) { leaveFlag = true; quietUnpause(); await chain; }
-  chain = runDrill(list); await chain; chain = null;
+  if (chain) { leaveFlag = true; quietUnpause(); try { await chain; } catch (e) {} chain = null; }
+  chain = runDrill(list);
+  try { await chain; } catch (e) { driveFailed(e); } finally { chain = null; flushCaches(); }
 }
 async function runDrill(list) {
   stopFlag = false; leaveFlag = false; skipFlag = false; pending = pending || [];
@@ -2861,14 +2884,14 @@ async function syncAll() {
   var lines = [], step = function (i, t) { fzStep = [i, t]; renderFz(); };
   try {
     step(1, 'Looking for new sessions in Drive');
-    try { var r1 = await call('syncDrive'); lines.push(['New sessions', (r1.sessions ? r1.sessions + ' day file(s) and ' + r1.audio + ' audio file(s) checked' : 'none found') + (r1.missing && r1.missing.length ? '; missing audio: ' + r1.missing.slice(0, 3).join(', ') : '')]); itemsBy = {}; metaBy = {}; blobUrls = {}; loading = {}; }
+    try { var r1 = await call('syncDrive'); lines.push(['New sessions', (r1.sessions ? r1.sessions + ' day file(s) and ' + r1.audio + ' audio file(s) checked' : 'none found') + (r1.missing && r1.missing.length ? '; missing audio: ' + r1.missing.slice(0, 3).join(', ') : '')]); resetCaches(true); }
     catch (e) { lines.push(['New sessions', 'not checked (' + e.message + ')']); }
     step(2, 'Loading Claude\'s replies');
     var box = await call('inbox'), files = box.files || [], res = [];
     for (var i = 0; i < files.length; i++) { step(2, 'Loading reply ' + (i + 1) + ' of ' + files.length); var r2 = await call('loadInbox', { id: files[i].id, name: files[i].name }); res = res.concat(r2.results || []); if ((r2.results || []).length > 1) break; }
     var good = res.filter(function (x) { return x.ok; });
     lines.push(['From Claude', files.length ? 'loaded ' + good.length + ' of ' + res.length + ' repl' + (res.length === 1 ? 'y' : 'ies') + (good.some(function (x) { return /audio linked/.test(x.message); }) ? ', with audio' : '') + (res.length > good.length ? '. Not loaded: ' + res.filter(function (x) { return !x.ok; }).map(function (x) { return x.name + ' (' + x.message + ')'; }).join('; ') : '') : 'no new replies']);
-    if (good.length) { try { await call('tidy'); } catch (x) {} itemsBy = {}; metaBy = {}; blobUrls = {}; loading = {}; rvPre = {}; }
+    if (good.length) { try { await call('tidy'); } catch (x) {} resetCaches(true); }
     inboxInfo = { count: res.length - good.length, files: res.filter(function (x) { return !x.ok; }).map(function (x) { return { name: x.name }; }) };
     step(3, 'Packing your new answers');
     var st = await call('packs');
