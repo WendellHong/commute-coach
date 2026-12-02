@@ -712,8 +712,10 @@ details.older>summary{cursor:pointer;margin:6px 0}
 </main>
 
 <script>
-var APP_VERSION = '2.7.2';
+var APP_VERSION = '2.7.4';
 var LOCAL_CHANGES = [
+  { v: '2.7.4', date: '2026-12-02', notes: ['With the 2.6.0 Apps Script, Sync all always looks for new sessions again: the backend now reads only new or changed files, so it is quick'] },
+  { v: '2.7.3', date: '2026-12-02', notes: ['Faster Sync all: it looks for new sessions in Drive only when you have fewer than 3 days ready or it has not looked for 3 days (or tap Check now), packs your answers while it loads Claude\'s replies, and skips the duplicate clean-up', 'Sync all now shows how long each step took'] },
   { v: '2.7.2', date: '2026-12-01', notes: ['Fixed: after one failed start, every later tap on Start failed with the same error until the app was reopened. A failed drive now cleans up and shows a message, and the next Start works'] },
   { v: '2.7.1', date: '2026-11-30', notes: ['Fixed: starting a drive right after Sync all could stop with the error "itemsBy[s].filter". Loading new files now waits until the drive ends before refreshing the sessions'] },
   { v: '2.7.0', date: '2026-11-25', notes: ['Weekly review from Claude: a new Weekly page in Review, with the written review (summary, score trend, what you built, habits to fix, the one thing, plan, milestones you can tick) and its audio', 'The weekly audio has its own player: play and pause, back and forward 15 seconds, a progress bar, the sentence being spoken, and the full text to read along. It keeps playing with the screen off and remembers where you stopped', 'Today shows the newest weekly review until you have heard it, and Drive > After reminds you', 'Daily reports and the trend table no longer mix in weekly reviews'] },
@@ -2401,7 +2403,7 @@ $('cfg-save').onclick = async function () {
 };
 $('sync-drive').onclick = async function () {
   $('sync-m').textContent = 'Loading... (can take up to a minute)';
-  try { var r = await call('syncDrive'); $('sync-m').textContent = r.message; resetCaches(false); sessions = await call('sessions'); renderList(); }
+  try { var r = await call('syncDrive'); lsSet('cc.lastDrive', Date.now()); $('sync-m').textContent = r.message; resetCaches(false); sessions = await call('sessions'); renderList(); }
   catch (e) { $('sync-m').textContent = 'Error: ' + (e.message === 'unknown action syncDrive' ? 'the backend is older than v1.3. Paste the new Code.gs and deploy a new version.' : e.message); }
 };
 var VOICES = [['en-US-Chirp3-HD-Aoede', 'Aoede (female)'], ['en-US-Chirp3-HD-Kore', 'Kore (female)'], ['en-US-Chirp3-HD-Leda', 'Leda (female)'], ['en-US-Chirp3-HD-Zephyr', 'Zephyr (female)'],
@@ -2875,38 +2877,73 @@ function renderFz() {
     var up = fzResult.upload;
     r = '<div class="fz-sum"><b>' + (up ? 'Files to upload: 1' : 'Files to upload: none') + '</b>' + (up ? '<div>Attach <b>' + esc(up.name) + '</b> (' + up.count + ' answer' + (up.count === 1 ? '' : 's') + ') in the Claude chat.</div><a class="dl" href="' + esc(up.downloadUrl) + '" target="_blank" rel="noopener" data-pack-dl="' + esc(up.id) + '">Download the answer pack</a>' : '') + '</div>' +
       '<ul class="sm2">' + fzResult.lines.map(function (l) { return '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>'; }).join('') + '</ul>' +
-      '<div class="mut sm2">When Claude replies, save its files in Drive, folder Commute Coach audio &gt; Claude replies. Then tap Sync all again.</div><button class="link" data-fz-close>Close</button>';
+      '<div class="mut sm2">When Claude replies, save its files in Drive, folder Commute Coach audio &gt; Claude replies. Then tap Sync all again.</div>' + (fzResult.drive ? '<button class="link" data-fz-drive>Check now for new sessions</button> ' : '') + '<button class="link" data-fz-close>Close</button>';
   }
   Array.prototype.forEach.call(document.querySelectorAll('.fz-out'), function (el) { el.innerHTML = r; el.classList.toggle('hide', !r); });
 }
-async function syncAll() {
-  if (fzBusy) return; fzBusy = true; fzResult = null;
-  var lines = [], step = function (i, t) { fzStep = [i, t]; renderFz(); };
+function fzSecs(t0) { return Math.round((Date.now() - t0) / 1000); }
+function fzFmt(sec) { return sec >= 60 ? Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s' : sec + ' s'; }
+function readyDays() { // unplayed days that are already loaded
+  var nd = nextDay(); if (nd == null) return 0;
+  return sessions.filter(function (x) { return x.session >= nd && x.session <= 999; }).length;
+}
+function verAtLeast(v, want) { var a = String(v || '0').split('.').map(Number), b = want.split('.').map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; } return true; }
+function driveDue() {
+  var last = lsGet('cc.lastDrive', 0), ready = readyDays();
+  if (verAtLeast(backendVersion, '2.6.0')) return { due: true, ready: ready };
+  return { due: !sessions.length || ready < 3 || Date.now() - last > 3 * 86400000, ready: ready };
+}
+async function fzDriveStep(lines, times) {
+  var t = Date.now();
   try {
-    step(1, 'Looking for new sessions in Drive');
-    try { var r1 = await call('syncDrive'); lines.push(['New sessions', (r1.sessions ? r1.sessions + ' day file(s) and ' + r1.audio + ' audio file(s) checked' : 'none found') + (r1.missing && r1.missing.length ? '; missing audio: ' + r1.missing.slice(0, 3).join(', ') : '')]); resetCaches(true); }
-    catch (e) { lines.push(['New sessions', 'not checked (' + e.message + ')']); }
-    step(2, 'Loading Claude\'s replies');
-    var box = await call('inbox'), files = box.files || [], res = [];
-    for (var i = 0; i < files.length; i++) { step(2, 'Loading reply ' + (i + 1) + ' of ' + files.length); var r2 = await call('loadInbox', { id: files[i].id, name: files[i].name }); res = res.concat(r2.results || []); if ((r2.results || []).length > 1) break; }
+    var r1 = await call('syncDrive'); lsSet('cc.lastDrive', Date.now());
+    lines.push(['New sessions', r1.message || 'checked']);
+    if (!r1.sessions || r1.sessions.length) resetCaches(true); return !r1.sessions || r1.sessions.length > 0;
+  } catch (e) { lines.push(['New sessions', 'not checked (' + e.message + ')']); return false; }
+  finally { times.push('sessions ' + fzFmt(fzSecs(t))); }
+}
+async function syncAll(forceDrive) {
+  if (fzBusy) return; fzBusy = true; fzResult = null;
+  var t0 = Date.now(), lines = [], times = [], step = function (i, t) { fzStep = [i, t]; renderFz(); }, drove = false;
+  try {
+    // packing your answers runs alongside everything else (it touches no data the other steps change)
+    var tp = Date.now(), packJob = (async function () {
+      var st = await call('packs');
+      if (st && (st.unpacked || st.unpackedFollowups)) { var r3 = await call('answerPack', {}); st = r3.status || st; }
+      times.push('pack ' + fzFmt(fzSecs(tp))); return st;
+    })().catch(function (e) { times.push('pack failed'); return { error: e.message }; });
+    // 1. new sessions, only when needed
+    var dd = driveDue();
+    if (forceDrive || dd.due) { step(1, 'Looking for new sessions in Drive'); drove = await fzDriveStep(lines, times); }
+    else lines.push(['New sessions', 'not checked: ' + dd.ready + ' days are ready. Tap Check now after you upload new day files.']);
+    // 2 and 3 together: Claude's replies, and packing your answers
+    step(2, 'Loading Claude\'s replies and packing your answers');
+    var tr = Date.now(), box = await call('inbox'), files = box.files || [], res = [];
+    for (var i = 0; i < files.length; i++) { step(2, 'Loading reply ' + (i + 1) + ' of ' + files.length + (files.length > 1 ? '' : '') + ', packing your answers'); var r2 = await call('loadInbox', { id: files[i].id, name: files[i].name }); res = res.concat(r2.results || []); if ((r2.results || []).length > 1) break; }
+    times.push('replies ' + fzFmt(fzSecs(tr)));
     var good = res.filter(function (x) { return x.ok; });
     lines.push(['From Claude', files.length ? 'loaded ' + good.length + ' of ' + res.length + ' repl' + (res.length === 1 ? 'y' : 'ies') + (good.some(function (x) { return /audio linked/.test(x.message); }) ? ', with audio' : '') + (res.length > good.length ? '. Not loaded: ' + res.filter(function (x) { return !x.ok; }).map(function (x) { return x.name + ' (' + x.message + ')'; }).join('; ') : '') : 'no new replies']);
-    if (good.length) { try { await call('tidy'); } catch (x) {} resetCaches(true); }
+    if (good.length) resetCaches(true);
     inboxInfo = { count: res.length - good.length, files: res.filter(function (x) { return !x.ok; }).map(function (x) { return { name: x.name }; }) };
-    step(3, 'Packing your new answers');
-    var st = await call('packs');
-    if (st && (st.unpacked || st.unpackedFollowups)) { var r3 = await call('answerPack', {}); st = r3.status || st; }
-    packInfo = st;
-    var pk = st && st.pending;
-    lines.push(['To Claude', pk ? '1 answer pack, ' + packDays(pk.sessions) + ' (' + pk.count + ' answers' + (pk.followups ? ', ' + pk.followups + ' follow-up answers' : '') + ')' : 'nothing new to send']);
-    fzResult = { lines: lines, upload: pk ? pk : null };
-    if (good.length || lines[0][1].indexOf('checked') > 0) { await loadSessions(); if (linesOk) loadLines(true); }
-  } catch (e) { fzResult = { lines: lines.concat([['Stopped', e.message]]), upload: packInfo && packInfo.pending }; }
+    step(3, 'Finishing your answer pack');
+    var st = await packJob;
+    if (st && st.error) lines.push(['To Claude', 'could not pack (' + st.error + '). Tap Sync all again.']);
+    else {
+      packInfo = st; var pk = st && st.pending;
+      lines.push(['To Claude', pk ? '1 answer pack, ' + packDays(pk.sessions) + ' (' + pk.count + ' answers' + (pk.followups ? ', ' + pk.followups + ' follow-up answers' : '') + ')' : 'nothing new to send']);
+    }
+    var tl = Date.now();
+    if (good.length || drove) { await loadSessions(); if (linesOk) loadLines(true); times.push('refresh ' + fzFmt(fzSecs(tl))); }
+    fzResult = { lines: lines, upload: packInfo && packInfo.pending ? packInfo.pending : null, drive: !drove };
+  } catch (e) { fzResult = { lines: lines.concat([['Stopped', e.message]]), upload: packInfo && packInfo.pending, drive: !drove }; }
+  var total = fzSecs(t0); fzResult.lines.push(['Time', fzFmt(total) + (times.length ? ' (' + times.join(', ') + ')' : '')]);
+  if (total > 60) logErr('sync all took ' + fzFmt(total) + ': ' + times.join(', '));
   fzBusy = false; renderFz(); renderInbox(); renderPack(); renderToday();
 }
 document.addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-fz-sync')) syncAll();
+  else if (b.hasAttribute('data-fz-drive')) syncAll(true);
   else if (b.hasAttribute('data-fz-close')) { fzResult = null; renderFz(); }
 });
 function goFiles() { show('guide'); setupTab('files'); peekInbox(); peekPack(); loadAuto(); }
