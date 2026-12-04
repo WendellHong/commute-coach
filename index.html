@@ -712,8 +712,9 @@ details.older>summary{cursor:pointer;margin:6px 0}
 </main>
 
 <script>
-var APP_VERSION = '2.7.4';
+var APP_VERSION = '2.7.5';
 var LOCAL_CHANGES = [
+  { v: '2.7.5', date: '2026-12-04', notes: ['Car and lock-screen buttons: play/pause pauses or resumes the drive; next and previous (or the skip buttons) jump +15 and -15 seconds. While you answer, next means Done. Also works for the weekly review'] },
   { v: '2.7.4', date: '2026-12-02', notes: ['With the 2.6.0 Apps Script, Sync all always looks for new sessions again: the backend now reads only new or changed files, so it is quick'] },
   { v: '2.7.3', date: '2026-12-02', notes: ['Faster Sync all: it looks for new sessions in Drive only when you have fewer than 3 days ready or it has not looked for 3 days (or tap Check now), packs your answers while it loads Claude\'s replies, and skips the duplicate clean-up', 'Sync all now shows how long each step took'] },
   { v: '2.7.2', date: '2026-12-01', notes: ['Fixed: after one failed start, every later tap on Start failed with the same error until the app was reopened. A failed drive now cleans up and shows a message, and the next Start works'] },
@@ -3164,6 +3165,41 @@ function phoneCheck() { // the phone paused the studio audio (another app, a cal
   } else phonePausedTicks = 0;
 }
 setInterval(phoneCheck, 250);
+
+/* ---- car, headphone and lock-screen buttons (v2.7.5) ---- */
+var msLast = { a: '', t: 0 }, msN = 0, msKey = '';
+var MS_SAY = { play: 'Resume', pause: 'Pause', back: 'Back 15 seconds', fwd: 'Forward 15 seconds', done: 'Done with this answer' };
+function msAct(a) {
+  if (msLast.a === a && Date.now() - msLast.t < 400) return; // some cars send one press twice
+  msLast = { a: a, t: Date.now() };
+  if (run) {
+    if (a === 'play') { if (paused) setPaused(false); else if (run.mode === 'audio' && player && player.paused && !player.ended) player.play().catch(function () {}); }
+    else if (a === 'pause') { if (!paused) setPaused(true); }
+    else if (a === 'back') $('b-back').click();
+    else if (a === 'fwd') { if ($('p-count').classList.contains('on')) a = 'done'; $('b-smart').click(); }
+    $('p-hint').textContent = 'Car button: ' + MS_SAY[a] + (paused ? '. Paused.' : '');
+  } else if (wkP && wkCur) {
+    if (a === 'play') wkP.play().catch(function () {});
+    else if (a === 'pause') wkP.pause();
+    else { var d = a === 'back' ? -15 : 15; wkP.currentTime = Math.max(0, Math.min((wkP.duration || 1e9) - 1, (wkP.currentTime || 0) + d)); }
+    try { wkUi(); } catch (e) {}
+  } else return;
+  if (msN < 6) { msN++; logErr('car button: ' + a + (run ? ' (' + dayName(run.s) + ' ' + (NAMES[run.b] || run.b) + ')' : ' (weekly)')); }
+  msSync();
+}
+function msSync() {
+  if (!('mediaSession' in navigator)) return;
+  var k = run ? 'r|' + run.s + '|' + run.b : '';
+  if (run && k !== msKey) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: run.b === 'lines' ? 'Lines drill' : dayName(run.s) + ' - ' + (NAMES[run.b] || run.b), artist: 'Commute Coach', album: 'Claude' }); } catch (e) {} }
+  msKey = k;
+  try { navigator.mediaSession.playbackState = run ? (paused ? 'paused' : 'playing') : (wkP && wkCur ? (wkP.paused ? 'paused' : 'playing') : 'none'); } catch (e) {}
+}
+(function () {
+  if (!('mediaSession' in navigator)) return;
+  var H = { play: 'play', pause: 'pause', stop: 'pause', seekbackward: 'back', previoustrack: 'back', seekforward: 'fwd', nexttrack: 'fwd' };
+  Object.keys(H).forEach(function (k) { try { navigator.mediaSession.setActionHandler(k, function () { msAct(H[k]); }); } catch (e) {} });
+  setInterval(msSync, 1000);
+})();
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible') {
     if (run && running && !paused) { hidPause = true; setPaused(true); logErr('drive paused: the screen turned off or the app was left (' + (run.mode || '') + ', ' + dayName(run.s) + ' ' + (NAMES[run.b] || run.b) + ')'); }
