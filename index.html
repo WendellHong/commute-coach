@@ -712,8 +712,9 @@ details.older>summary{cursor:pointer;margin:6px 0}
 </main>
 
 <script>
-var APP_VERSION = '2.7.5';
+var APP_VERSION = '2.7.6';
 var LOCAL_CHANGES = [
+  { v: '2.7.6', date: '2026-12-11', notes: ['Lines drill: if the microphone fails, you still get your full answer time (with a countdown) instead of the drill moving straight on', 'Resume card names the Lines drill', 'Sync all packs your answers after loading the replies, and shows each reply\'s time'] },
   { v: '2.7.5', date: '2026-12-04', notes: ['Car and lock-screen buttons: play/pause pauses or resumes the drive; next and previous (or the skip buttons) jump +15 and -15 seconds. While you answer, next means Done. Also works for the weekly review'] },
   { v: '2.7.4', date: '2026-12-02', notes: ['With the 2.6.0 Apps Script, Sync all always looks for new sessions again: the backend now reads only new or changed files, so it is quick'] },
   { v: '2.7.3', date: '2026-12-02', notes: ['Faster Sync all: it looks for new sessions in Drive only when you have fewer than 3 days ready or it has not looked for 3 days (or tap Check now), packs your answers while it loads Claude\'s replies, and skips the duplicate clean-up', 'Sync all now shows how long each step took'] },
@@ -989,7 +990,7 @@ $('v-home').addEventListener('change', function (e) { var c = e.target; if (c &&
 function renderResume() {
   var on = !!(run && paused);
   $('resume-card').classList.toggle('hide', !on);
-  if (on) $('resume-txt').textContent = 'Day ' + run.s + ' - ' + NAMES[run.b] + ' at ' + fmt(run.pos);
+  if (on) $('resume-txt').textContent = run.b === 'lines' ? 'Lines drill, step ' + ((run.idx || 0) + 1) : 'Day ' + run.s + ' - ' + (NAMES[run.b] || run.b) + ' at ' + fmt(run.pos);
 }
 function nextDay() { // the day after the last day you played; that day itself if it is not finished
   var days = sessions.filter(function (s) { return s.session <= 999; }).map(function (s) { return s.session; });
@@ -1245,15 +1246,27 @@ function sttAdvice(err) {
 }
 var sttWarned = false;
 function sttWarn(err) { if (sttWarned) return; sttWarned = true; $('p-hint').textContent = 'Your recording was saved, but no transcript. ' + sttAdvice(err); }
+var noMicN = 0;
+function noMicLog(why) { if (noMicN++ < 3) logErr('answer not recorded, microphone unavailable: ' + why + (run ? ' (' + dayName(run.s) + ' ' + (NAMES[run.b] || run.b) + ')' : '')); }
 async function recordTts(item, prompt) {
   var maxMs = item.sec * 1000;
   showCap(null, pretty(item.cap || prompt), null, 'you'); if (item.prompt) prompt = item.prompt;
-  if (!stream) { beep(700); $('p-state').textContent = 'Your turn (no mic)'; $('p-state').className = 'state rec';
-    var t = Date.now(); while (!stopFlag && !leaveFlag && !skipFlag && Date.now() - t < (FAST ? 100 : maxMs)) await sleep(200); beep(520); return; }
-  await freshMic();
+  if (!stream && !(await openMic())) { noMicLog(micError || 'no microphone'); beep(700); $('p-state').textContent = 'Your turn (not recording)'; $('p-state').className = 'state rec';
+    var W1 = newWindow(FAST ? 0.3 : item.sec); while (!stopFlag && !leaveFlag && !skipFlag && !paused) { await sleep(120); if (windowStep(W1, 0, 'p').done) break; }
+    setCount('p', null); beep(520); return; }
+  var okMic = await freshMic();
+  if (!okMic) { await sleep(600); okMic = await freshMic(); } // the phone sometimes refuses once, right after audio played
   if (stream && micMuted() && document.visibilityState === 'visible') { await sleep(800); if (micMuted()) await reopenMic('muted at the start of an answer'); }
+  var R = stream ? beginRec() : null;
+  if (!R) { // no microphone or recorder: still give the full answer time, so you can practise out loud
+    noMicLog(micError || (stream ? 'recorder failed' : 'no microphone'));
+    beep(700); $('p-state').textContent = 'Your turn (not recording)'; $('p-state').className = 'state rec';
+    $('p-hint').textContent = 'The microphone could not start (' + (micError || 'recorder') + '). Say it anyway; this try is not saved.';
+    var W0 = newWindow(FAST ? 0.3 : item.sec);
+    while (!stopFlag && !leaveFlag && !skipFlag && !paused) { await sleep(120); if (windowStep(W0, 0, 'p').done) break; }
+    setCount('p', null); beep(520); if (!paused) $('p-hint').textContent = ''; return;
+  }
   beep(700);
-  var R = stream ? beginRec() : null; if (!R) return;
   var muteSince = 0;
   $('p-state').textContent = 'Your turn'; $('p-state').className = 'state rec';
   var W = newWindow(FAST ? 0.3 : item.sec);
@@ -2778,8 +2791,8 @@ async function runDrill(list) {
   $('ln-dm').textContent = 'Preparing the audio...';
   try { if (!metaBy[0]) metaBy[0] = await call('audioMeta', { n: 0 }); if (metaBy[0].lines) await blockUrl(0, 'lines'); } catch (e) {}
   $('ln-dm').textContent = '';
-  var ok = stream ? true : await openMic();
-  $('micnote').textContent = ok ? '' : micAdvice() + ' Playing in listen-only mode.';
+  var ok = await freshMic();
+  $('micnote').textContent = ok ? '' : micAdvice() + ' You still get time to answer, but the tries are not saved.';
   running = true; setPaused(false); wakeLock(); show('play');
   run = { s: 0, b: 'lines', id: Date.now().toString(36), start: nowIso(), listened: 0, lastTick: Date.now(), lastSave: 1e15, answers: 0, pos: 0, idx: 0, from: 0, dur: 0, mode: 'voice' };
   $('p-block').textContent = 'Lines - drill of ' + list.length; $('p-title').textContent = 'Your way, then the line';
@@ -2908,26 +2921,27 @@ async function syncAll(forceDrive) {
   var t0 = Date.now(), lines = [], times = [], step = function (i, t) { fzStep = [i, t]; renderFz(); }, drove = false;
   try {
     // packing your answers runs alongside everything else (it touches no data the other steps change)
-    var tp = Date.now(), packJob = (async function () {
+    var packJob = null, packRun = function () { var tp = Date.now(); return (async function () {
       var st = await call('packs');
       if (st && (st.unpacked || st.unpackedFollowups)) { var r3 = await call('answerPack', {}); st = r3.status || st; }
       times.push('pack ' + fzFmt(fzSecs(tp))); return st;
-    })().catch(function (e) { times.push('pack failed'); return { error: e.message }; });
+    })().catch(function (e) { times.push('pack failed (' + String(e && e.message || e).slice(0, 80) + ')'); return { error: e.message }; }); };
     // 1. new sessions, only when needed
     var dd = driveDue();
     if (forceDrive || dd.due) { step(1, 'Looking for new sessions in Drive'); drove = await fzDriveStep(lines, times); }
     else lines.push(['New sessions', 'not checked: ' + dd.ready + ' days are ready. Tap Check now after you upload new day files.']);
     // 2 and 3 together: Claude's replies, and packing your answers
-    step(2, 'Loading Claude\'s replies and packing your answers');
+    step(2, 'Loading Claude\'s replies');
     var tr = Date.now(), box = await call('inbox'), files = box.files || [], res = [];
-    for (var i = 0; i < files.length; i++) { step(2, 'Loading reply ' + (i + 1) + ' of ' + files.length + (files.length > 1 ? '' : '') + ', packing your answers'); var r2 = await call('loadInbox', { id: files[i].id, name: files[i].name }); res = res.concat(r2.results || []); if ((r2.results || []).length > 1) break; }
-    times.push('replies ' + fzFmt(fzSecs(tr)));
+    var each = [];
+    for (var i = 0; i < files.length; i++) { step(2, 'Loading reply ' + (i + 1) + ' of ' + files.length); var ti = Date.now(); var r2 = await call('loadInbox', { id: files[i].id, name: files[i].name }); each.push(Math.round((Date.now() - ti) / 1000) + ' s'); res = res.concat(r2.results || []); if ((r2.results || []).length > 1) break; }
+    times.push('replies ' + fzFmt(fzSecs(tr)) + (each.length > 1 ? ' [' + each.join(', ') + ']' : ''));
     var good = res.filter(function (x) { return x.ok; });
     lines.push(['From Claude', files.length ? 'loaded ' + good.length + ' of ' + res.length + ' repl' + (res.length === 1 ? 'y' : 'ies') + (good.some(function (x) { return /audio linked/.test(x.message); }) ? ', with audio' : '') + (res.length > good.length ? '. Not loaded: ' + res.filter(function (x) { return !x.ok; }).map(function (x) { return x.name + ' (' + x.message + ')'; }).join('; ') : '') : 'no new replies']);
     if (good.length) resetCaches(true);
     inboxInfo = { count: res.length - good.length, files: res.filter(function (x) { return !x.ok; }).map(function (x) { return { name: x.name }; }) };
-    step(3, 'Finishing your answer pack');
-    var st = await packJob;
+    step(3, 'Packing your answers');
+    packJob = packRun(); var st = await packJob;
     if (st && st.error) lines.push(['To Claude', 'could not pack (' + st.error + '). Tap Sync all again.']);
     else {
       packInfo = st; var pk = st && st.pending;
