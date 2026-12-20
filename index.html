@@ -318,12 +318,36 @@ details.older>summary{cursor:pointer;margin:6px 0}
 .score{display:inline-block;width:90px;height:8px;background:var(--line);border-radius:4px;vertical-align:middle;overflow:hidden}.score i{display:block;height:100%;background:var(--acc)}
 #book-t{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:15px;margin-top:8px}
 .filebtn{display:inline-block;padding:10px 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer;margin:8px 8px 0 0;font-size:15px}
+.st-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:6px 0 12px}
+.st-top h1{font-size:28px;line-height:1.15;margin:2px 0 0}.st-sub{font-size:15px;color:var(--mut);margin-top:4px}
+.gear{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;margin:0}
+.st-lab{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 8px}
+.st-prog{display:flex;justify-content:space-between;font-size:16px;margin-bottom:8px}.st-prog span{color:var(--mut)}
+.st-bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}.st-bar i{display:block;height:100%;background:var(--acc)}
+.st-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.st-tile{background:var(--bg);border:0;border-radius:10px;padding:10px;text-align:left;color:var(--ink);margin:0;min-height:64px}
+.st-tile b{display:block;font-size:22px;line-height:1.1}.st-tile span{font-size:12px;color:var(--mut)}
+.st-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left;margin:0;min-height:52px;font-size:16px}
+.st-row:first-of-type{border-top:0}.st-row .t{flex:1;min-width:0}.st-row small{display:block;font-size:13px;color:var(--mut);margin-top:1px}
+.st-chip{flex:none;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.st-chip.new{background:rgba(11,95,255,.12);color:var(--acc)}.st-chip.due{background:rgba(196,40,28,.12);color:var(--rec)}.st-chip.soon{background:rgba(161,92,0,.14);color:var(--warn)}.st-chip.ok{background:rgba(18,128,92,.13);color:var(--ok)}
+.st-done{flex:none;margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px}
+.st-h{display:flex;align-items:flex-start;gap:10px;padding:7px 0;font-size:15px}.st-h .t{flex:1;min-width:0}.st-h small{display:block;font-size:13px;color:var(--mut)}
+.st-dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:6px;background:var(--ok)}.st-dot.warn{background:var(--warn)}.st-dot.bad{background:var(--rec)}
+.st-h .st-done{margin-top:-2px}
+.st-go{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:68px;margin:4px 0 14px;border:0;border-radius:16px;background:var(--acc);color:#fff;font-size:20px;font-weight:700}
+.st-sheet{display:flex;align-items:center;gap:12px}.st-sheet .t{flex:1}.st-sheet .alt{margin:0}
+#pdfv{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}#pdfv.hide{display:none}
+.pdf-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--card)}.pdf-bar b{flex:1;font-size:16px}.pdf-bar .alt{margin:0}
+.pdf-pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 8px 40px}.pdf-pages img{display:block;width:100%;height:auto;margin:0 auto 10px;background:#fff;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.pdf-pages.wide img{width:200%;max-width:none}
 </style>
 </head>
 <body>
 <main>
 <header><b>Commute Coach</b><span id="vtag"></span></header>
 <div id="toast" role="status"></div>
+<div id="pdfv" class="hide" role="dialog" aria-label="Interview answer sheet"><div class="pdf-bar"><button class="alt" id="pdf-close">Close</button><b>Answer sheet</b><button class="alt" id="pdf-zoom">Zoom</button><button class="alt" id="pdf-save">Save</button></div><div class="pdf-pages" id="pdf-pages"></div></div>
 <nav>
   <button id="t-today" class="on">Today</button>
   <button id="t-home">Drive</button>
@@ -332,15 +356,16 @@ details.older>summary{cursor:pointer;margin:6px 0}
   <button id="t-guide">Setup</button>
 </nav>
 <section id="v-today">
-  <div class="td-head"><h1 class="ln-h1">Today</h1><div class="mut sm2" id="td-date"></div></div>
-  <div class="fz"></div><div class="fz-out card hide"></div>
-  <div class="lab2">Today's session</div>
-  <div class="card hero" id="td-ses"><div class="mut">Loading...</div></div>
-  <div id="td-rv-w" class="hide"><div class="lab2">Last review <span>from Claude</span></div><div class="card hero" id="td-rv"></div></div>
-  <div id="td-wk-w" class="hide"><div class="lab2">Weekly review <span>from Claude</span></div><div class="card hero" id="td-wk"></div></div>
+  <div class="st-top"><div><div class="mut sm2" id="td-date"></div><h1 id="st-h">Today</h1><div class="st-sub" id="st-hs"></div></div>
+    <button class="gear" id="st-gear" aria-label="Setup"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  <div class="card" id="st-where"><div class="mut">Loading...</div></div>
+  <div class="card" id="st-wait"><div class="st-lab">Waiting on you</div><div class="mut">Loading...</div></div>
+  <div class="card" id="st-health"><div class="st-lab">Health</div></div>
+  <div class="fz-out card hide"></div>
+  <div id="st-start"></div>
   <div class="lab2">Today's lines <span>5 sentences</span></div>
   <div class="card hero" id="td-ln"><div class="mut">Loading...</div></div>
-  <div id="td-rep-w" class="hide"><div class="lab2">Latest report <span id="td-rep-d"></span></div><div class="card" id="td-rep"></div></div>
+  <div class="card st-sheet"><div class="t"><b>Interview answer sheet</b><div class="mut sm2" id="st-sheet-s">Your answers to read and memorize (PDF)</div></div><button class="alt" id="st-sheet-go">Open</button></div>
 </section>
 
 <section id="v-home" class="hide">
@@ -712,8 +737,9 @@ details.older>summary{cursor:pointer;margin:6px 0}
 </main>
 
 <script>
-var APP_VERSION = '2.7.6';
+var APP_VERSION = '2.8.0';
 var LOCAL_CHANGES = [
+  { v: '2.8.0', date: '2026-12-20', notes: ['Today is one status page: where you are, what is waiting on you, and app health, with one Start button', 'Waiting on you: new reviews, weekly milestones (tick them off here), follow-ups, replies to load and answers to send', 'Health: last Sync all, the microphone your last answer used, new errors, versions', 'Study sheet: open the Interview answer sheet PDF inside the app, or save it to Files'] },
   { v: '2.7.6', date: '2026-12-11', notes: ['Lines drill: if the microphone fails, you still get your full answer time (with a countdown) instead of the drill moving straight on', 'Resume card names the Lines drill', 'Sync all packs your answers after loading the replies, and shows each reply\'s time'] },
   { v: '2.7.5', date: '2026-12-04', notes: ['Car and lock-screen buttons: play/pause pauses or resumes the drive; next and previous (or the skip buttons) jump +15 and -15 seconds. While you answer, next means Done. Also works for the weekly review'] },
   { v: '2.7.4', date: '2026-12-02', notes: ['With the 2.6.0 Apps Script, Sync all always looks for new sessions again: the backend now reads only new or changed files, so it is quick'] },
@@ -1166,6 +1192,7 @@ function micInfo() { try { return stream ? stream.getAudioTracks().map(function 
 function devInfo() { var u = navigator.userAgent; return (/iPhone|iPad/.test(u) ? 'iOS' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'other') + ' ' + (/Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : 'browser'); }
 function beginRec() {
   var R = { chunks: [], mime: '', transcript: '', rec: null, an: null, buf: null, t0: Date.now(), mr: null };
+  try { var mt = stream && stream.getAudioTracks()[0], ms = mt && mt.getSettings ? mt.getSettings() : {}; if (mt) lsSet('cc.micLast', { label: mt.label || '', rate: ms.sampleRate || 0, at: Date.now() }); } catch (e) {}
   try {
     R.mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
     R.mr = new MediaRecorder(stream, R.mime ? { mimeType: R.mime } : undefined);
@@ -2365,7 +2392,7 @@ $('tidy-go').onclick = async function () {
 };
 
 /* ---- Setup: sub-pages and options ---- */
-function setupTab(w) { if (w === 'help') setTimeout(renderErrs, 0); ['start', 'files', 'conn', 'opt', 'help', 'ver'].forEach(function (x) { $('g-' + x).classList.toggle('on', x === w); $('gv-' + x).classList.toggle('hide', x !== w); }); try { localStorage.setItem('cc.setup', w); } catch (e) {} }
+function setupTab(w) { if (w === 'help') { setTimeout(renderErrs, 0); lsSet('cc.errSeen', Date.now()); } ['start', 'files', 'conn', 'opt', 'help', 'ver'].forEach(function (x) { $('g-' + x).classList.toggle('on', x === w); $('gv-' + x).classList.toggle('hide', x !== w); }); try { localStorage.setItem('cc.setup', w); } catch (e) {} }
 ['start', 'files', 'conn', 'opt', 'help', 'ver'].forEach(function (x) { $('g-' + x).onclick = function () { setupTab(x); if (x === 'files') { peekInbox(); peekPack(); loadAuto(); } }; });
 function loadOpts() {
   $('cfg-stt').checked = cfg.stt !== false; $('cfg-auto').checked = cfg.autoNext !== false; $('cfg-tick').checked = cfg.tick !== false;
@@ -2894,6 +2921,7 @@ function renderFz() {
       '<div class="mut sm2">When Claude replies, save its files in Drive, folder Commute Coach audio &gt; Claude replies. Then tap Sync all again.</div>' + (fzResult.drive ? '<button class="link" data-fz-drive>Check now for new sessions</button> ' : '') + '<button class="link" data-fz-close>Close</button>';
   }
   Array.prototype.forEach.call(document.querySelectorAll('.fz-out'), function (el) { el.innerHTML = r; el.classList.toggle('hide', !r); });
+  if (typeof renderHealth === 'function') renderHealth();
 }
 function fzSecs(t0) { return Math.round((Date.now() - t0) / 1000); }
 function fzFmt(sec) { return sec >= 60 ? Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s' : sec + ' s'; }
@@ -2953,6 +2981,7 @@ async function syncAll(forceDrive) {
   } catch (e) { fzResult = { lines: lines.concat([['Stopped', e.message]]), upload: packInfo && packInfo.pending, drive: !drove }; }
   var total = fzSecs(t0); fzResult.lines.push(['Time', fzFmt(total) + (times.length ? ' (' + times.join(', ') + ')' : '')]);
   if (total > 60) logErr('sync all took ' + fzFmt(total) + ': ' + times.join(', '));
+  lsSet('cc.lastSync', { at: Date.now(), total: total });
   fzBusy = false; renderFz(); renderInbox(); renderPack(); renderToday();
 }
 document.addEventListener('click', function (e) {
@@ -2978,69 +3007,131 @@ function todayLines() {
   return pick;
 }
 function latestReport() { return reports.filter(function (r) { return !isWeekly(r); }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)); })[0]; }
+var GOAL = { date: '2027-01-15', label: 'Jan 15' };
+function stDays() { var d = sessions.filter(function (x) { return x.session <= 999; }); return { all: d.length, done: d.filter(function (x) { return blocksOf(x.session).every(function (b) { return progress(x.session, b).done > 0; }); }).length }; }
+function stScore() { var r = reports.filter(function (x) { return !isWeekly(x) && x.scores && x.scores.overall != null && !isNaN(x.scores.overall); }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 5); if (!r.length) return null; return Math.round(r.reduce(function (t, x) { return t + Number(x.scores.overall); }, 0) / r.length * 10) / 10; }
+function stConf() { var w = weeklies()[0], c = w && w.confidence; if (!c || !c.length) return null; return c[c.length - 1].value; }
+function stDue(by) { // "Dec 18", "Sat Dec 19", "2026-12-19"; returns {t, cls}
+  var t = String(by || ''), m = t.match(/(\d{4}-\d{2}-\d{2})/) || null, d = null, now = new Date();
+  if (m) d = new Date(m[1] + 'T12:00:00'); else { var m2 = t.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})/i); if (m2) { d = new Date(m2[1] + ' ' + m2[2] + ', ' + now.getFullYear() + ' 12:00'); if (d - now > 200 * 86400000) d.setFullYear(d.getFullYear() - 1); if (now - d > 200 * 86400000) d.setFullYear(d.getFullYear() + 1); } }
+  if (!d || isNaN(d)) return { t: t || 'Open', cls: '' };
+  var days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 86400000);
+  return days < 0 ? { t: 'Overdue', cls: 'due' } : days === 0 ? { t: 'Due today', cls: 'due' } : days === 1 ? { t: 'Tomorrow', cls: 'soon' } : days < 7 ? { t: d.toLocaleDateString('en-US', { weekday: 'short' }), cls: 'soon' } : { t: shortDate(d.toISOString()), cls: '' };
+}
+function stWaiting() {
+  var out = [], rv = sessions.filter(function (x) { return hasReview(x); }).sort(function (a, b) { return b.session - a.session; })[0];
+  if (rv && !progress(rv.session, 'review').done) { var ri = rvInfo(rv), st = partStatus(rv.session, 'review'); out.push({ t: 'Hear the ' + dayName(rv.session) + ' review', s: (ri.min ? ri.min + ' min' : 'Review') + (st.p.pos || st.p.idx ? ' - ' + st.text : ''), chip: 'New', cls: 'new', act: 'rv:' + rv.session }); }
+  var wk = weeklies()[0];
+  if (wk && !wkHeard[wk.id]) out.push({ t: 'Listen to the weekly review', s: (wk.week ? wk.week + ' - ' : '') + (wkMin(wk) ? wkMin(wk) + ' min' : ''), chip: 'New', cls: 'new', act: 'wk:' + wk.id });
+  if (wk) (wk.milestones || []).forEach(function (m, j) { var k = wk.id + '|' + j; if (wkMs[k]) return; var due = stDue(m.by); out.push({ t: m.what || 'Milestone', s: 'By ' + (m.by || '?') + ', from the weekly review', chip: due.t, cls: due.cls, act: 'wkm:' + wk.id, done: k }); });
+  var fo = fuOpenNow(); if (fo.length) out.push({ t: fo.length + ' follow-up' + (fo.length === 1 ? '' : 's') + ' open', s: (fo[0].text || '').slice(0, 70), chip: dayName(fo[0].session), cls: '', act: 'fu' });
+  if (inboxInfo && inboxInfo.count) out.push({ t: 'Load Claude\'s replies', s: inboxInfo.count + ' file' + (inboxInfo.count === 1 ? '' : 's') + ' in Claude replies', chip: 'Sync', cls: 'soon', act: 'sync' });
+  var pk = packInfo && packInfo.pending; if (pk) out.push({ t: 'Send your answers to Claude', s: pk.name || 'Answer pack', chip: 'Download', cls: 'soon', act: 'pack', url: pk.downloadUrl });
+  else if (packInfo && (packInfo.unpacked || packInfo.unpackedFollowups)) out.push({ t: 'Pack your new answers', s: (packInfo.unpacked || 0) + (packInfo.unpackedFollowups || 0) + ' new, not sent yet', chip: 'Sync', cls: 'soon', act: 'sync' });
+  return out;
+}
+function stLastMic() { return lsGet('cc.micLast', null); }
+function stHealth() {
+  var h = '', ls = lsGet('cc.lastSync', null), sum = fzSummary(), seen = lsGet('cc.errSeen', 0), newErr = errLog.filter(function (x) { return new Date(x.at).getTime() > seen; });
+  if (fzBusy) h += '<div class="st-h"><span class="spin"></span><div class="t">Syncing, step ' + fzStep[0] + ' of 3<small>' + esc(fzStep[1]) + '</small></div></div>';
+  else h += '<div class="st-h"><span class="st-dot' + (sum.length ? ' warn' : '') + '"></span><div class="t">' + (sum.length ? esc(sum.join(' - ')) : 'Sync up to date') + '<small>' + (ls ? 'Last Sync all: ' + esc(fzFmt(ls.total)) + ', ' + esc(new Date(ls.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })) : 'No Sync all on this phone yet') + '</small></div><button class="st-done" data-st="sync">Sync all</button></div>';
+  var mic = stLastMic();
+  if (mic && mic.label) { var call = /bluetooth|hands.?free|hfp|carplay|car|headset|airpods/i.test(mic.label) || (mic.rate && mic.rate <= 16000);
+    h += '<div class="st-h"><span class="st-dot' + (call ? ' warn' : '') + '"></span><div class="t">' + (call ? 'Recordings may sound like a phone call' : 'Microphone looks fine') + '<small>Last answer: ' + esc(mic.label.slice(0, 40)) + (mic.rate ? ', ' + Math.round(mic.rate / 1000) + ' kHz' : '') + (call ? '. The cable gives clearer recordings.' : '') + '</small></div></div>'; }
+  h += '<div class="st-h"><span class="st-dot' + (newErr.length ? ' warn' : '') + '"></span><div class="t">' + (newErr.length ? newErr.length + ' new error' + (newErr.length === 1 ? '' : 's') : 'No new errors') + '<small>App ' + APP_VERSION + (backendVersion ? ' - backend ' + esc(backendVersion) : '') + '</small></div>' + (newErr.length ? '<button class="st-done" data-st="errs">See</button>' : '') + '</div>';
+  return h;
+}
+function renderHealth() { var el = $('st-health'); if (el) el.innerHTML = '<div class="st-lab">Health</div>' + stHealth(); }
 function renderToday() {
   if (!$('v-today')) return;
-  var d = new Date(); $('td-date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  // today's session
-  var s = sessions.filter(function (x) { return x.session === chosen; })[0], h = '';
-  if (!s) h = '<div class="mut">' + (cfg.token ? 'Loading your sessions...' : 'Not connected yet. Open Setup, Connect.') + '</div>';
+  var d = new Date(), left = Math.ceil((new Date(GOAL.date + 'T00:00:00') - new Date(d.toDateString())) / 86400000);
+  $('td-date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) + (left > 0 ? ' - ' + left + ' days to ' + GOAL.label : '');
+  // head + start button
+  var s = sessions.filter(function (x) { return x.session === chosen; })[0], st = '';
+  if (!s) { $('st-h').textContent = 'Today'; $('st-hs').textContent = cfg.token ? 'Loading your sessions...' : 'Not connected yet. Tap the gear, then Connect.'; }
   else {
-    var bl = blocksOf(s.session), first = bl.filter(function (b) { return !progress(s.session, b).done; })[0], all = !first;
+    var bl = blocksOf(s.session), first = bl.filter(function (b) { return !progress(s.session, b).done; })[0], all = !first, started = bl.some(function (b) { var p = progress(s.session, b); return p.done || p.pos || p.idx; });
     var mins = bl.reduce(function (t, b) { return t + partMin(s.session, b); }, 0);
-    h = '<div class="hd">' + dayName(s.session) + ' - ' + esc(sessionStatus(s.session)) + '</div><h1>' + esc(pretty(shortTitle(s.title))) + '</h1>' + (s.intro ? '<div class="mut td-intro">' + esc(pretty(s.intro)) + '</div>' : '') +
-      '<div class="td-parts">' + bl.map(function (b) { return '<span class="chip sm c-' + b + (progress(s.session, b).done ? ' done' : '') + '">' + NAMES[b] + (progress(s.session, b).done ? ' &#10003;' : '') + '</span>'; }).join(' ') + '</div>' +
-      '<button class="go" data-td-go="' + (all ? bl[0] : first) + '"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="#fff"/></svg>' + (all ? 'Play again' : first === bl[0] ? 'Start the drive' : 'Continue: ' + NAMES[first]) + (mins ? ', ' + mins + ' min' : '') + '</button>' +
-      '<button class="link" data-td-drive>More in Drive</button>';
+    $('st-h').textContent = all ? dayName(s.session) + ' is done' : dayName(s.session) + ' is next';
+    $('st-hs').textContent = pretty(shortTitle(s.title));
+    st = '<button class="st-go" data-td-go="' + (all ? bl[0] : first) + '"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="#fff"/></svg>' + (all ? 'Play ' + dayName(s.session) + ' again' : !started ? 'Start ' + dayName(s.session) : 'Continue: ' + NAMES[first]) + (mins ? ' - ' + mins + ' min' : '') + '</button>';
   }
-  $('td-ses').innerHTML = h;
-  // last review
-  var rv = sessions.filter(function (x) { return hasReview(x); }).sort(function (a, b) { return b.session - a.session; })[0];
-  $('td-rv-w').classList.toggle('hide', !rv);
-  if (rv) {
-    var heard = !!progress(rv.session, 'review').done, inf = (rv.info || {}).review || {}, ri = rvInfo(rv), st = partStatus(rv.session, 'review');
-    $('td-rv').innerHTML = '<div class="hd">' + dayName(rv.session) + ' review - ' + esc(heard ? 'heard' : st.text) + '</div><div class="td-t">' + esc(pretty(inf.title || 'Review and extra practice')) + '</div>' +
-      (inf.intro ? '<div class="mut sm2 clamp2">' + esc(pretty(inf.intro)) + '</div>' : '') +
-      (heard ? '<div class="td-row"><button class="alt" data-rv-play="' + rv.session + '">Play again</button><button class="alt" data-rv-page="' + rv.session + '">Read it</button></div>'
-             : '<button class="go" data-rv-play="' + rv.session + '"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="#fff"/></svg>' + (st.p.pos || st.p.idx ? 'Continue the review' : 'Play the review') + (ri.min ? ', ' + ri.min + ' min' : '') + '</button><button class="link" data-rv-page="' + rv.session + '">Read it on ' + dayName(rv.session) + '\'s page</button>');
-  }
-  // weekly review: shown until heard, and for a week after it arrives
-  var wk = weeklies()[0], wkNew = wk && !wkHeard[wk.id], wkRecent = wk && (Date.now() - new Date(wk.date + 'T12:00:00').getTime()) < 8 * 86400000;
-  $('td-wk-w').classList.toggle('hide', !(wkNew || wkRecent));
-  if (wk && (wkNew || wkRecent)) {
-    $('td-wk').innerHTML = '<div class="hd">' + esc((wk.week ? wk.week + ' - ' : '') + (wkNew ? 'new' : 'heard')) + '</div><div class="td-t">' + esc(wk.title || 'Weekly review') + '</div>' +
-      (wk.summary ? '<div class="mut sm2 clamp2">' + esc(wk.summary) + '</div>' : '') +
-      (wkNew ? '<button class="go" data-wk-go="' + esc(wk.id) + '"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="#fff"/></svg>' + (wkPos(wk.id) ? 'Continue the weekly review' : 'Listen to the weekly review') + (wkMin(wk) ? ', ' + wkMin(wk) + ' min' : '') + '</button><button class="link" data-wk-open="' + esc(wk.id) + '">Read it</button>'
-             : '<div class="td-row"><button class="alt" data-wk-go="' + esc(wk.id) + '">Play again</button><button class="alt" data-wk-open="' + esc(wk.id) + '">Read it</button></div>');
-  }
+  $('st-start').innerHTML = st;
+  // where you are
+  var dd = stDays(), pct = dd.all ? Math.round(dd.done / dd.all * 100) : 0, sc = stScore(), cf = stConf(), nl = lines.filter(function (l) { return !l.hidden; }).length;
+  $('st-where').innerHTML = '<div class="st-lab">Where you are</div><div class="st-prog"><div>' + (dd.all ? dd.done + ' of ' + dd.all + ' days done' : 'No days yet') + '</div><span>' + pct + '%</span></div><div class="st-bar" role="img" aria-label="' + pct + ' percent of days done"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="st-tiles"><button class="st-tile" data-st="reports"><b>' + (sc != null ? sc : '-') + '</b><span>score, last 5</span></button><button class="st-tile" data-st="weekly"><b>' + (cf != null ? esc(cf) : '-') + '</b><span>confidence</span></button><button class="st-tile" data-st="lines"><b>' + (nl || '-') + '</b><span>lines</span></button></div>';
+  // waiting on you
+  var w = stWaiting();
+  $('st-wait').innerHTML = '<div class="st-lab">Waiting on you</div>' + (w.length ? w.map(function (x, i) {
+    return '<div class="st-row" style="padding:0"><button class="st-row" style="border:0;flex:1" data-st-act="' + i + '"><span class="t">' + esc(pretty(x.t)) + '<small>' + esc(pretty(x.s)) + '</small></span><span class="st-chip ' + x.cls + '">' + esc(x.chip) + '</span></button>' + (x.done ? '<button class="st-done" data-st-done="' + esc(x.done) + '" aria-label="Mark done: ' + esc(x.t) + '">Done</button>' : '') + '</div>';
+  }).join('') : '<div class="mut">Nothing waiting. Enjoy the drive.</div>');
+  stWait = w;
+  renderHealth();
   // five lines
   var tl = todayLines();
   if (!tl.length) $('td-ln').innerHTML = '<div class="mut">' + (linesOk === false ? 'Lines need backend v2.5.' : tdLinesTried ? 'No lines yet. Load the lines file from Claude.' : 'Loading your lines...') + '</div>';
   else $('td-ln').innerHTML = tl.map(function (l) { var cat = LCAT[l.cat] ? l.cat : 'interview'; return '<div class="td-l"><div class="td-lt"><span class="chip sm c-' + cat + '">' + LCAT[cat] + '</span> <b>' + esc(l.topic || '') + '</b></div><div class="td-lx">' + hl(l.text, l.keywords || []) + '</div><div class="td-la"><button class="alt sm" data-td-listen="' + esc(l.id) + '">Listen</button><button class="alt sm" data-td-own="' + esc(l.id) + '">Your way</button></div></div>'; }).join('') +
     '<button class="go" data-td-drill><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="#fff"/></svg>Drill these 5, hands-free</button><button class="link" data-td-lines>All your lines</button>';
-  // latest report
-  var rp = latestReport();
-  $('td-rep-w').classList.toggle('hide', !rp);
-  if (rp) {
-    $('td-rep-d').textContent = rp.date ? shortDate2(rp.date + 'T12:00:00') : '';
-    var sc = rp.scores && rp.scores.overall != null ? rp.scores.overall : null, n = (rp.sessions || [])[0];
-    $('td-rep').innerHTML = '<div class="td-rh"><div class="td-t">' + esc(rp.title || 'Report') + '</div>' + (sc != null ? '<div class="td-score"><b>' + sc + '</b><span>of 5</span></div>' : '') + '</div>' +
-      ((rp.wins || []).length ? '<div class="lab">Went well</div><ul class="sm2">' + rp.wins.slice(0, 2).map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
-      ((rp.fixes || []).length ? '<div class="lab">To fix</div><ul class="sm2">' + rp.fixes.slice(0, 2).map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
-      (rp.nextFocus ? '<div class="dr-row"><b>Next:</b> ' + esc(rp.nextFocus) + '</div>' : '') +
-      (n ? '<button class="link" data-rv-page="' + n + '">Open ' + dayName(n) + '\'s page</button>' : '');
-  }
 }
+var stWait = [];
 $('v-today').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
   if (d.tdGo) { var bl = blocksOf(chosen); startParts(chosen, bl.slice(Math.max(0, bl.indexOf(d.tdGo))), false); }
-  else if (b.hasAttribute('data-td-drive')) { show('home'); dsub('next'); renderList(); }
-  else if (d.rvPlay) startParts(Number(d.rvPlay), ['review'], false);
-  else if (d.rvPage) goPage(Number(d.rvPage));
+  else if (d.stDone) { wkMs[d.stDone] = new Date().toISOString().slice(0, 10); lsSet('cc.wkms', wkMs); toast('Done. Well played.'); renderToday(); }
+  else if (d.stAct != null) {
+    var x = stWait[Number(d.stAct)]; if (!x) return; var a = x.act;
+    if (/^rv:/.test(a)) startParts(Number(a.slice(3)), ['review'], false);
+    else if (/^wk:/.test(a)) goWeekly(a.slice(3), true);
+    else if (/^wkm:/.test(a)) goWeekly(a.slice(4), false);
+    else if (a === 'fu') { show('home'); dsub('after'); renderList(); }
+    else if (a === 'sync') syncAll();
+    else if (a === 'pack' && x.url) { window.open(x.url, '_blank', 'noopener'); }
+  }
+  else if (d.st === 'sync') syncAll();
+  else if (d.st === 'errs') { show('guide'); setupTab('help'); }
+  else if (d.st === 'reports') { show('review'); subTab('rep'); if (typeof loadReports === 'function') loadReports(); }
+  else if (d.st === 'weekly') { var w0 = weeklies()[0]; if (w0) goWeekly(w0.id, false); else { show('review'); subTab('wk'); loadWeekly(); } }
+  else if (d.st === 'lines' || b.hasAttribute('data-td-lines')) { show('lines'); loadLines(lines.length > 0); if (lines.length) renderLines(); }
+  else if (b.id === 'st-gear') { show('guide'); }
+  else if (b.id === 'st-sheet-go') openSheet();
   else if (d.tdListen) lnListen(lnById(d.tdListen), b);
   else if (d.tdOwn) { var ids = todayLines().map(function (l) { return l.id; }); lp.ids = ids; lp.i = ids.indexOf(d.tdOwn); lp.mode = 'own'; $('lp').classList.remove('hide'); showLp(); }
   else if (b.hasAttribute('data-td-drill')) startDrill(todayLines());
-  else if (b.hasAttribute('data-td-lines')) { show('lines'); loadLines(lines.length > 0); if (lines.length) renderLines(); }
 });
+/* ---- v2.8: the answer sheet PDF, inside the app ---- */
+var sheetUrl = null, sheetBlob = null, pdfLib = null;
+function loadScript(src) { return new Promise(function (ok, no) { var t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = function () { no(new Error('could not load ' + src)); }; document.head.appendChild(t); }); }
+async function sheetMeta(fresh) { if (fresh || !metaBy[0] || !metaBy[0].sheet) metaBy[0] = await call('audioMeta', { n: 0 }); return metaBy[0].sheet; }
+async function openSheet() {
+  var btn = $('st-sheet-go'), sub = $('st-sheet-s'); btn.disabled = true; sub.textContent = 'Opening...';
+  try {
+    var m = await sheetMeta(false) || await sheetMeta(true);
+    if (!m) { sub.textContent = 'Not linked yet: save the PDF in the Commute Coach audio folder (the main one), and its reply file in Claude replies, then tap Sync all.'; return; }
+    if (!sheetUrl) { sheetUrl = await fetchAudio(m, function (d, n) { sub.textContent = 'Downloading... ' + d + '/' + n; }); sheetBlob = await (await fetch(sheetUrl)).blob(); }
+    if (!pdfLib) { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfLib = window.pdfjsLib; pdfLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+    var doc = await pdfLib.getDocument({ data: new Uint8Array(await sheetBlob.arrayBuffer()) }).promise, box = $('pdf-pages');
+    box.innerHTML = ''; $('pdfv').classList.remove('hide'); document.body.style.overflow = 'hidden';
+    var w = Math.min(box.clientWidth || 380, 900) - 16, dpr = Math.min(2.5, window.devicePixelRatio || 1) * 1.6, c = document.createElement('canvas');
+    for (var i = 1; i <= doc.numPages; i++) { // one canvas, each page kept as a picture: phones run out of canvas memory otherwise
+      var pg = await doc.getPage(i), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w / v1.width * dpr });
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      var blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.88); }), im = new Image();
+      im.alt = 'Page ' + i; im.src = URL.createObjectURL(blob); box.appendChild(im); pg.cleanup();
+    }
+    c.width = c.height = 0;
+    sub.textContent = doc.numPages + ' pages - opens offline next time';
+  } catch (e) { sub.textContent = 'Could not open: ' + e.message; logErr('answer sheet: ' + e.message); }
+  finally { btn.disabled = false; }
+}
+$('pdf-close').onclick = function () { $('pdfv').classList.add('hide'); document.body.style.overflow = ''; };
+$('pdf-zoom').onclick = function () { var p = $('pdf-pages'); p.classList.toggle('wide'); this.textContent = p.classList.contains('wide') ? 'Fit' : 'Zoom'; };
+$('pdf-save').onclick = async function () {
+  if (!sheetBlob) return; var f = new File([sheetBlob], 'Interview_answer_sheet.pdf', { type: 'application/pdf' });
+  try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Interview answer sheet' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  var a = document.createElement('a'); a.href = sheetUrl; a.download = 'Interview_answer_sheet.pdf'; document.body.appendChild(a); a.click(); a.remove();
+};
 $('t-today').onclick = function () { if (!locked()) { show('today'); renderToday(); homeData(false); if (!lines.length) todayLoadLines(); } };
 async function todayLoadLines() { if (linesOk === false) return; try { await loadLines(true); } catch (e) {} tdLinesTried = true; renderToday(); }
 
@@ -3052,10 +3143,6 @@ function wkMin(r) { var d = r && r.audio && r.audio.durationSec; return d ? Math
 function wkPos(id) { return lsGet('cc.wkpos', {})[id] || 0; }
 function wkIdx(id) { var l = weeklies(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return i; return -1; }
 function goWeekly(id, play) { if (play) wkPrime(); show('review'); subTab('wk'); loadWeekly(id, play); }
-$('td-wk').addEventListener('click', function (e) {
-  var b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.wkGo) goWeekly(b.dataset.wkGo, true); else if (b.dataset.wkOpen) goWeekly(b.dataset.wkOpen, false);
-});
 async function loadWeekly(id, play) {
   if (!weeklies().length) $('wk-view').innerHTML = '<div class="mut">Loading...</div>';
   try { reports = await call('reports'); } catch (e) { if (!weeklies().length) { $('wk-view').textContent = 'Could not load: ' + e.message; return; } }
